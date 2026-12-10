@@ -1,0 +1,56 @@
+# Booking Hub v2
+
+Booking, virtual queue, QR tickets and walk-ins for any institution (clinics, salons, offices, restaurants).
+Static front end (HTML/CSS/JS) + Supabase (Postgres, Auth, Realtime, Edge Functions). Light/dark theme and a low-data mode.
+
+## 1. Run it locally
+Open a terminal in this folder and run:
+
+    python3 -m http.server 8000
+
+Then open http://localhost:8000 (or use VS Code "Live Server"). Opening index.html directly may work but a server is safer.
+
+## 2. Supabase setup (in order)
+1. Create a project at supabase.com.
+2. SQL Editor: paste and run `database/schema.sql` (safe to re-run).
+3. Edit `config.js`: set SUPABASE_URL and SUPABASE_ANON_KEY (Project Settings > API). Never put the service-role key here.
+4. In SQL: `update app_settings set value='https://YOUR-SITE-URL' where key='site_url';` (used in emails/links).
+5. Authentication > Providers: enable Email. Add your site URL under URL Configuration.
+6. Make yourself platform admin: `insert into platform_admins values ('you@email.com');` then open `#/super`.
+7. Optional: require approval of new institutions: `update app_settings set value='true' where key='require_approval';`
+
+## 3. Notifications, reminders, missed-booking rebooking
+Deploy the Edge Function and set secrets:
+
+    supabase functions deploy send-notifications --no-verify-jwt
+    supabase secrets set RESEND_API_KEY=... MAIL_FROM="Booking Hub <no-reply@yourdomain>"
+    # optional SMS: ARKESEL_API_KEY, ARKESEL_SENDER
+    # optional WhatsApp: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WHATSAPP_TEMPLATE, WHATSAPP_TEMPLATE_LANG
+
+Then edit `database/cron.sql` (YOUR_PROJECT_REF, YOUR_SERVICE_ROLE_KEY) and run it in the SQL editor. Needs pg_cron and pg_net enabled (Database > Extensions). It runs every 5 minutes: expires unpaid holds, marks missed bookings and emails a rebook link, queues reminders, sends the outbox.
+
+## 4. Payments (optional, Paystack: cards + Mobile Money)
+    supabase functions deploy paystack --no-verify-jwt
+    supabase functions deploy paystack-webhook --no-verify-jwt
+    supabase secrets set PAYSTACK_SECRET_KEY=sk_...
+Set the webhook URL in the Paystack dashboard to `https://<ref>.supabase.co/functions/v1/paystack-webhook`, then set `PAYMENTS: true` in `config.js`. Refunds are done manually in Paystack.
+
+## 5. AI assistant (optional)
+    supabase functions deploy assistant --no-verify-jwt
+    supabase secrets set ANTHROPIC_API_KEY=...   # optional: ASSISTANT_MODEL, ASSISTANT_DAILY_CAP
+Set `ASSISTANT: true` in `config.js`. It only suggests service/provider/date; it never books and never gives medical advice.
+
+## 6. Roles
+- Admin (org owner or invited): everything for their institution.
+- Receptionist: queue, walk-ins, check-in, bookings.
+- Provider: only their own queue and bookings.
+- Customer: own bookings via the account page.
+- Platform super-admin: approve/suspend/verify institutions, plans, reports, reviews.
+
+## 7. Features
+Branches and departments, custom booking questions, double-booking prevention in the database, unified online + walk-in queue with live ticket page, wait estimates, waiting-room board, QR check-in (type, paste or camera), waitlist, reschedule/cancel, reviews (completed visits only), reports, favorites, audit log, CSV export, printable QR poster.
+
+## 8. Honest notes
+Tested: database logic (60 checks on local Postgres) and every screen with a mocked Supabase (73 checks). NOT tested against live services: real Supabase, Paystack, Resend, SMS, WhatsApp, the AI assistant, camera scanning, push-style alerts. Test each with a sandbox/test key first.
+Not built: USSD, offline receptionist mode, automated subscription billing, WhatsApp template approval. Queue order is strictly arrival order.
+Privacy: do not store clinical details in notes or custom questions; keep to what is needed to book.

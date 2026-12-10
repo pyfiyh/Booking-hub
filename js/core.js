@@ -1,0 +1,227 @@
+/* ===== core: helpers, theme, routing, shared widgets ===== */
+var CFG = window.BH;
+var configured = !/YOUR-PROJECT/.test(CFG.SUPABASE_URL);
+var sb = null;
+
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); };
+var money = function (n, cur) {
+  if (n == null || n === '') return '';
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur || CFG.CURRENCY }).format(n); }
+  catch (e) { return (cur || '') + ' ' + n; }
+};
+var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var ORDER = [1, 2, 3, 4, 5, 6, 0];
+var slugify = function (s) { return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); };
+var initials = function (s) { return (s || '?').split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase(); };
+var browserTz = function () { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; };
+var validTz = function (tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } catch (e) { return 'UTC'; } };
+var tzOf = function (org) { return validTz((org && org.timezone) || 'UTC'); };
+var store = {
+  get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+var isLite = function () { return document.documentElement.classList.contains('lite'); };
+var starsHtml = function (avg) { var n = Math.round(avg || 0); return '<span class="stars" aria-label="' + n + ' of 5">' + '★'.repeat(n) + '<span style="opacity:.3">' + '★'.repeat(5 - n) + '</span></span>'; };
+var badge = function (s, label) { return '<span class="badge b-' + esc(s) + '">' + esc((label || s).replace(/_/g, ' ')) + '</span>'; };
+
+/* ---------- time zones ---------- */
+function tzOffset(ts, tz) {
+  var p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(ts)).forEach(function (x) { p[x.type] = x.value; });
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ts / 1000) * 1000;
+}
+function zoned(d, min, tz) {            // wall-clock minutes of date d in tz -> UTC Date
+  var a = d.split('-').map(Number), g = Date.UTC(a[0], a[1] - 1, a[2], 0, min);
+  var t = g - tzOffset(g, tz); t = g - tzOffset(t, tz); return new Date(t);
+}
+var todayIn = function (tz) { return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()); };
+var dateIn = function (ts, tz) { return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(ts)); };
+var addDays = function (d, n) { var a = d.split('-').map(Number); return new Date(Date.UTC(a[0], a[1] - 1, a[2] + n)).toISOString().slice(0, 10); };
+var dayDate = function (d) { var a = d.split('-').map(Number); return new Date(Date.UTC(a[0], a[1] - 1, a[2])); };
+var fmt = function (ts, tz, o) { return new Intl.DateTimeFormat(undefined, Object.assign({ timeZone: tz }, o)).format(new Date(ts)); };
+var fmtDT = function (ts, tz) { return fmt(ts, tz, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
+var fmtTime = function (ts, tz) { return fmt(ts, tz, { hour: 'numeric', minute: '2-digit' }); };
+var toMin = function (t) { var a = t.split(':'); return +a[0] * 60 + +a[1]; };
+var hhmm = function (t) { return t.slice(0, 5); };
+var localHour = function (ts, tz) { return parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date(ts)), 10); };
+var minsAgo = function (ts) { var m = Math.max(0, Math.round((Date.now() - new Date(ts)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };
+
+/* ---------- UI primitives ---------- */
+function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 3400); }
+var onModalClose = null;
+function modal(html, wide) {
+  $('#layer').innerHTML = '<div class="overlay" data-act="closeModal"><div class="modal ' + (wide ? 'wide' : '') + '" role="dialog" aria-modal="true">' + html + '</div></div>';
+}
+function closeModal() { if (onModalClose) { try { onModalClose(); } catch (e) {} onModalClose = null; } $('#layer').innerHTML = ''; }
+var isClash = function (e) { return e && (e.code === '23P01' || /no_double_booking|conflicting key/i.test(e.message || '')); };
+var errMsg = function (e) { return isClash(e) ? 'That time was just taken. Please pick another.' : ((e && e.message) || 'Something went wrong'); };
+function qrBox(text) { try { return '<div class="qrbox">' + qrSvg(text, { margin: 2 }) + '</div>'; } catch (e) { return ''; } }
+var baseUrl = function () { return location.origin === 'null' || location.protocol === 'file:' ? location.href.split(/[?#]/)[0] : location.origin + location.pathname; };
+var orgUrl = function (slug) { return baseUrl() + '?org=' + encodeURIComponent(slug); };
+var ticketUrl = function (slug, ref, email) { return orgUrl(slug) + '&ticket=' + encodeURIComponent(ref) + (email ? '&email=' + encodeURIComponent(email) : ''); };
+function downloadFile(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })); a.download = name; a.click(); }
+function csvOf(rows) { return rows.map(function (r) { return r.map(function (c) { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\n'); }
+function orgLogo(o, cls) { return '<span class="' + (cls || 'logo') + '">' + (o && o.logo_url ? '<img src="' + esc(o.logo_url) + '" alt="" loading="lazy">' : esc(initials(o ? o.name : 'B'))) + '</span>'; }
+
+/* ---------- theme ---------- */
+var THEME_ICON = { auto: '◐', light: '☀', dark: '☾' };
+function themeMode() { var t = store.get('bh_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; }
+function setTheme(m) {
+  if (m === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', m);
+  store.set('bh_theme', m); renderNav();
+}
+function themeBtn() { var m = themeMode(); return '<button class="iconbtn" data-act="theme" title="Theme: ' + m + ' (click to change)" aria-label="Change theme, currently ' + m + '">' + THEME_ICON[m] + '</button>'; }
+var NAV_EXTRA = '';
+function renderNav(extra) { if (extra !== undefined) NAV_EXTRA = extra; $('#nav').innerHTML = NAV_EXTRA + themeBtn(); }
+
+/* ---------- event delegation ---------- */
+var acts = {}, forms = {}, changes = {}, inputs = {};
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-act]'); if (!el) return;
+  if (el.classList.contains('overlay') && e.target !== el) return;       // click inside modal: ignore backdrop handler
+  if (acts[el.dataset.act]) { if (el.tagName === 'A' && el.getAttribute('href') === '#') e.preventDefault(); acts[el.dataset.act](el, e); }
+});
+document.addEventListener('submit', function (e) {
+  var f = e.target.closest('[data-form]'); if (!f || !forms[f.dataset.form]) return;
+  e.preventDefault();
+  var b = f.querySelector('[type=submit]'); if (b) b.disabled = true;
+  Promise.resolve(forms[f.dataset.form](f, e)).catch(function (err) { toast(errMsg(err)); }).finally(function () { if (b) b.disabled = false; });
+});
+document.addEventListener('change', function (e) { var el = e.target.closest('[data-change]'); if (el && changes[el.dataset.change]) changes[el.dataset.change](el, e); });
+document.addEventListener('input', function (e) { var el = e.target.closest('[data-input]'); if (el && inputs[el.dataset.input]) inputs[el.dataset.input](el, e); });
+acts.closeModal = function () { closeModal(); };
+acts.theme = function () { var m = themeMode(); setTheme(m === 'auto' ? 'light' : m === 'light' ? 'dark' : 'auto'); };
+acts.toggleLite = function () { var on = !isLite(); document.documentElement.classList.toggle('lite', on); store.set('bh_lite', on ? '1' : '0'); liteLabel(); toast(on ? 'Low-data mode on: lighter pages, slower refresh' : 'Low-data mode off'); };
+function liteLabel() { var b = $('#liteBtn'); if (b) b.textContent = 'Low-data mode: ' + (isLite() ? 'on' : 'off'); }
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('.overlay')) closeModal(); });
+
+/* ---------- auth ---------- */
+var _user;
+async function getUser(force) {
+  if (_user !== undefined && !force) return _user;
+  var r = await sb.auth.getSession(); _user = (r.data && r.data.session && r.data.session.user) || null; return _user;
+}
+function authScreen(kind, mode) {
+  mode = mode || 'in';
+  var title = kind === 'staff' ? 'Staff sign in' : kind === 'super' ? 'Platform admin sign in' : 'Sign in to your account';
+  var sub = kind === 'staff' ? 'Manage bookings, queue, services and your team.' : kind === 'super' ? 'Platform administration.' : 'See your tickets, history and saved places in one place.';
+  renderNav('');
+  $('#app').innerHTML = '<div class="card stack" style="max-width:420px;margin:30px auto"><h2>' + (mode === 'in' ? title : 'Create an account') + '</h2><p class="muted small">' + sub + '</p>' +
+    '<form data-form="auth" data-kind="' + kind + '" data-mode="' + mode + '" class="stack">' +
+    (mode === 'up' ? '<div class="field"><label for="au_n">Full name</label><input id="au_n" name="name" autocomplete="name"></div>' : '') +
+    '<div class="field"><label for="au_e">Email</label><input id="au_e" name="email" type="email" required autocomplete="email"></div>' +
+    '<div class="field"><label for="au_p">Password</label><input id="au_p" name="password" type="password" required minlength="6" autocomplete="' + (mode === 'in' ? 'current-password' : 'new-password') + '"></div>' +
+    '<button class="btn primary block" type="submit">' + (mode === 'in' ? 'Sign in' : 'Create account') + '</button></form>' +
+    '<button class="btn ghost sm" data-act="authMode" data-kind="' + kind + '" data-mode="' + (mode === 'in' ? 'up' : 'in') + '">' + (mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in') + '</button></div>';
+}
+acts.authMode = function (el) { authScreen(el.dataset.kind, el.dataset.mode); };
+forms.auth = async function (f) {
+  var email = f.email.value.trim(), password = f.password.value, r;
+  if (f.dataset.mode === 'in') r = await sb.auth.signInWithPassword({ email: email, password: password });
+  else r = await sb.auth.signUp({ email: email, password: password, options: { data: { full_name: f.name ? f.name.value : '' } } });
+  if (r.error) return toast(r.error.message);
+  if (!r.data.session) return toast('Check your email to confirm your account, then sign in.');
+  await getUser(true); route();
+};
+acts.signout = async function () { await sb.auth.signOut(); _user = null; if (typeof A !== 'undefined') A = null; location.hash = ''; route(); };
+
+/* ---------- slot picker (booking, rescheduling, staff) ---------- */
+function genSlots(d, tz, avail, duration, busy) {
+  var wd = dayDate(d).getUTCDay(), now = Date.now() + 15 * 60000, out = new Map();
+  avail.filter(function (a) { return a.weekday === wd; }).forEach(function (a) {
+    for (var t = toMin(a.start_time); t + duration <= toMin(a.end_time); t += duration) {
+      var s = zoned(d, t, tz), e = s.getTime() + duration * 60000;
+      if (s.getTime() > now && !busy.some(function (b) { return s.getTime() < b.end && e > b.start; })) out.set(s.getTime(), s);
+    }
+  });
+  return Array.from(out.values()).sort(function (a, b) { return a - b; });
+}
+var PARTS = { any: 'Any time', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
+var partOk = function (h, p) { return p === 'any' || !p || (p === 'morning' && h < 12) || (p === 'afternoon' && h >= 12 && h < 17) || (p === 'evening' && h >= 17); };
+async function picker(el, o) {
+  var tz = o.tz, start = todayIn(tz), days = Array.from({ length: 28 }, function (_, i) { return addDays(start, i); });
+  var open = new Set(o.avail.map(function (a) { return a.weekday; }));
+  var date = (o.date && days.indexOf(o.date) >= 0) ? o.date : (days.find(function (d) { return open.has(dayDate(d).getUTCDay()); }) || start);
+  var part = o.part || 'any', token = 0;
+  async function draw() {
+    var my = ++token;
+    el.innerHTML = '<div class="strip" role="tablist">' + days.map(function (d) {
+      var isOpen = open.has(dayDate(d).getUTCDay());
+      return '<button type="button" class="day ' + (d === date ? 'on' : '') + ' ' + (isOpen ? '' : 'closed') + '" data-d="' + d + '"><small>' + fmt(dayDate(d), 'UTC', { weekday: 'short' }) + '</small><b>' + dayDate(d).getUTCDate() + '</b><small>' + fmt(dayDate(d), 'UTC', { month: 'short' }) + '</small></button>';
+    }).join('') + '</div>' +
+      '<div class="chips" style="margin:6px 0">' + Object.keys(PARTS).map(function (k) { return '<button type="button" class="chip ' + (k === part ? 'on' : '') + '" data-p="' + k + '">' + PARTS[k] + '</button>'; }).join('') + '</div>' +
+      '<div class="slots"><div class="muted small">Loading times…</div></div>';
+    el.querySelectorAll('.day').forEach(function (b) { b.onclick = function () { date = b.dataset.d; draw(); }; });
+    el.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { part = b.dataset.p; draw(); }; });
+    var r = await sb.rpc('get_busy', { p_provider: o.providerId, p_from: zoned(date, 0, tz).toISOString(), p_to: zoned(addDays(date, 1), 0, tz).toISOString() });
+    if (my !== token) return;
+    var box = el.querySelector('.slots');
+    if (r.error) { box.innerHTML = '<div class="muted">' + esc(r.error.message) + '</div>'; return; }
+    var busy = (r.data || []).map(function (b) { return { start: +new Date(b.start_at), end: +new Date(b.end_at) }; });
+    var all = genSlots(date, tz, o.avail, o.duration, busy), slots = all.filter(function (s) { return partOk(localHour(s, tz), part); });
+    if (!slots.length) {
+      var wl = o.onWaitlist && !all.length && open.has(dayDate(date).getUTCDay());
+      box.innerHTML = '<div style="grid-column:1/-1"><div class="muted">' + (wl ? 'Fully booked on this day.' : all.length ? 'No ' + PARTS[part].toLowerCase() + ' times left. Try another part of the day.' : 'No free times on this day. Try another date.') + '</div>' +
+        (wl ? '<button type="button" class="btn sm primary" style="margin-top:10px" id="wlbtn">🔔 Notify me if a time opens up</button>' : '') + '</div>';
+      if (wl) $('#wlbtn').onclick = function () { o.onWaitlist(date); };
+      return;
+    }
+    box.innerHTML = slots.map(function (s) { return '<button type="button" class="slot" data-t="' + s.getTime() + '">' + fmtTime(s, tz) + '</button>'; }).join('');
+    box.querySelectorAll('.slot').forEach(function (b) { b.onclick = function () { box.querySelectorAll('.slot').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); o.onPick(new Date(+b.dataset.t)); }; });
+  }
+  draw();
+}
+
+/* ---------- functions (payments / assistant) ---------- */
+async function callFn(name, body) {
+  var r = await sb.functions.invoke(name, { body: body });
+  if (r.error) {
+    var msg = r.error.message;
+    try { var j = await r.error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.data;
+}
+async function startPayment(ref, email) {
+  var d = await callFn('paystack', { action: 'init', ref: ref, email: email });
+  if (!d.authorization_url) throw new Error('Could not start payment');
+  location.href = d.authorization_url;
+}
+
+/* ---------- polling + routing ---------- */
+var timers = [];
+function every(ms, fn) { var id = setInterval(fn, ms); timers.push(id); return id; }
+function clearTimers() { timers.forEach(clearInterval); timers = []; }
+var params = new URLSearchParams(location.search);
+
+async function route() {
+  clearTimers(); closeModal();
+  document.documentElement.style.removeProperty('--accent');
+  $('#brandName').textContent = 'Booking Hub'; $('#brandLogo').textContent = 'B'; document.title = 'Booking Hub';
+  renderNav('');
+  if (!configured) return setupScreen();
+  var h = location.hash, org = params.get('org');
+  if (h.indexOf('#/admin') === 0) return renderAdmin();
+  if (h.indexOf('#/super') === 0) return renderSuper();
+  if (h.indexOf('#/account') === 0) return renderAccount();
+  if (org && params.get('board')) return renderBoard();
+  if (org && params.get('ticket')) return renderTicket();
+  if (org) return renderBooking();
+  return renderHome();
+}
+function setupScreen() {
+  $('#app').innerHTML = '<div class="card stack" style="max-width:640px;margin:40px auto"><h2>Connect Supabase</h2>' +
+    '<p class="muted">Open <code>config.js</code>, set <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> (Supabase → Project Settings → API), then reload. Full steps are in README.md.</p></div>';
+}
+function boot() {
+  liteLabel();
+  if (configured) {
+    sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+    sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') _user = null; });
+  }
+  if (!isLite()) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'; document.head.appendChild(l); }
+  window.addEventListener('hashchange', route);
+  route();
+}

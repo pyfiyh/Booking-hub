@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#4f46e5">
+<title>Booking Hub</title>
+<script>
+  /* apply saved theme + low-data mode before first paint (no flash) */
+  try {
+    var t = localStorage.getItem('bh_theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    if (localStorage.getItem('bh_lite') === '1') document.documentElement.classList.add('lite');
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" id="brand" href="./"><span class="logo" id="brandLogo">B</span><span id="brandName">Booking Hub</span></a>
+  <nav class="nav" id="nav"></nav>
+</div></header>
+<main><div class="wrap" id="app"></div></main>
+<footer class="foot"><div class="wrap">
+  <span>Powered by Booking Hub</span>
+  <span class="row"><button class="linkbtn" data-act="toggleLite" id="liteBtn">Low-data mode: off</button>
+  <a href="#/account">My bookings</a> <a href="#/admin">Staff</a></span>
+</div></footer>
+<div id="layer"></div>
+
+<script src="config.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/core.js"></script>
+<script src="js/booking.js"></script>
+<script src="js/ticket.js"></script>
+<script src="js/account.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/super.js"></script>
+<script>boot();</script>
+</body>
+</html>
