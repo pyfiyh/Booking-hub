@@ -55,6 +55,12 @@ Each institution gets features based on its type, and admins can switch them und
 - Every institution can add a cover image, about text, opening hours, WhatsApp and social links, a gallery and its own button wording.
 Payments for rooms, events and packages are taken at the venue (staff mark them paid). Online Paystack payment still works for appointments.
 
+## 5d. Appearance (Premium Light / Premium Dark)
+
+Two separately designed themes, chosen from the sun/moon button in the top bar: **Light**, **Dark** or **System** (follows your device and switches live). The choice is saved in the browser (`bh_theme`) and applied before first paint, so there is no flash.
+
+All colours live in `css/app.css` as semantic tokens (`--color-surface`, `--color-text`, `--accent`, `--success-*`, `--danger-*`, `--chart-1..6` and so on). Light tokens are in `:root`, dark tokens in `:root[data-theme="dark"]`. Components never use raw colours, so a new component only needs tokens. Institution brand colours are adjusted automatically (`setBrand` in `js/core.js`) so text stays readable on both themes. No database changes are needed.
+
 ## 6. Roles
 - Admin (org owner or invited): everything for their institution.
 - Receptionist: queue, walk-ins, check-in, bookings.

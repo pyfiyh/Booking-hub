@@ -22,7 +22,7 @@ async function renderAdmin() {
         services: [], providers: [], branches: [], departments: [], avail: [], bookings: [], staff: [], notifs: [], audit: [], payments: [], reviews: [], waiting: [] };
   var tabs = tabsFor(A.role, A.org);
   if (!A.tab || !tabs.some(function (t) { return t[0] === A.tab; })) A.tab = tabs[0][0];
-  document.documentElement.style.setProperty('--accent', (A.org.accent && A.org.accent !== '#4f46e5' ? A.org.accent : '#4a78a8'));
+  setBrand(A.org.accent);
   $('#brandName').textContent = A.org.name; $('#brandLogo').innerHTML = A.org.logo_url ? '<img src="' + esc(A.org.logo_url) + '" alt="">' : esc(initials(A.org.name));
   document.title = 'Dashboard · ' + A.org.name;
   await loadAll(); drawAdmin(); subscribe();
@@ -419,7 +419,7 @@ forms.settings = async function (f) {
   if (CFG.PAYMENTS) upd.paystack_subaccount = v.paystack_subaccount || null;
   var r = await sb.from('organizations').update(upd).eq('id', A.orgId);
   if (r.error) return toast(r.error.message);
-  Object.assign(A.org, upd); document.documentElement.style.setProperty('--accent', upd.accent); toast('Saved'); drawAdmin();
+  Object.assign(A.org, upd); setBrand(upd.accent); toast('Saved'); drawAdmin();
 };
 async function saveFields(fields) { var r = await sb.from('organizations').update({ custom_fields: fields }).eq('id', A.orgId); if (r.error) return toast(r.error.message); A.org.custom_fields = fields; PANES.settings(); }
 var cfKey = function (label, taken) { var base = slugify(label).replace(/-/g, '_') || 'q', k = base, n = 2; while (taken.indexOf(k) >= 0) k = base + '_' + n++; return k; };

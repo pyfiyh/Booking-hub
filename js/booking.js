@@ -53,7 +53,7 @@ async function renderBooking() {
         user: user, fav: fav, tz: tzOf(org), stack: [], branch: null, dept: null, svc: null, prov: null, slot: null, pickDate: null, pickPart: 'any', prefProv: null, chat: [] };
   S.step = S.branches.length > 1 ? 'branch' : 'service';
   S.mode = defaultMode(org); S.feat = orgFeatures(org); S.party = S.feat.tables ? 2 : null;
-  document.documentElement.style.setProperty('--accent', (org.accent && org.accent !== '#4f46e5' ? org.accent : '#4a78a8'));
+  setBrand(org.accent);
   $('#brandName').textContent = org.name; $('#brandLogo').innerHTML = org.logo_url ? '<img src="' + esc(org.logo_url) + '" alt="">' : esc(initials(org.name));
   document.title = org.name + ' · Book online';
   renderNav('<button class="btn sm" data-act="manage">Manage booking</button>');

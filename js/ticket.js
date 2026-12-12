@@ -6,7 +6,7 @@ async function renderTicket() {
   $('#app').innerHTML = '<div class="empty">Loading your ticket…</div>';
   var o = await sb.from('organizations').select('name,accent,timezone,verified,logo_url,slug').eq('slug', slug).maybeSingle();
   if (!o.data) { $('#app').innerHTML = '<div class="card empty">Ticket not found. <a href="./">Back</a></div>'; return; }
-  document.documentElement.style.setProperty('--accent', (o.data.accent && o.data.accent !== '#4f46e5' ? o.data.accent : '#4a78a8'));
+  setBrand(o.data.accent);
   $('#brandName').textContent = o.data.name; $('#brandLogo').innerHTML = o.data.logo_url ? '<img src="' + esc(o.data.logo_url) + '" alt="">' : esc(initials(o.data.name));
   document.title = 'Your ticket · ' + o.data.name;
   T = { ref: ref, email: email, org: o.data, tz: tzOf(o.data), last: null, alerted: {}, alertsOn: false };
@@ -23,7 +23,7 @@ function drawTicket(q) {
   var waiting = q.checked_in && q.status !== 'in_service' && !done && q.people_ahead != null;
   var canCheckin = T.email && !q.checked_in && ['pending', 'confirmed'].indexOf(q.status) >= 0;
   var head = inService ? '🔔 It is your turn' : done ? (q.status === 'completed' ? 'Visit complete' : q.status === 'cancelled' ? 'Cancelled' : 'Missed') : q.checked_in ? 'You are in the queue' : (q.source === 'walk_in' ? 'Walk-in ticket' : 'Appointment ticket');
-  $('#app').innerHTML = '<div class="card ticket printable' + (inService ? ' turn' : '') + '"><div class="tophalf"><div class="row between"><b>' + esc(q.org_name) + '</b>' + badge(q.status).replace('class="badge', 'style="background:#fff3;color:#fff" class="badge') + '</div>' +
+  $('#app').innerHTML = '<div class="card ticket printable' + (inService ? ' turn' : '') + '"><div class="tophalf"><div class="row between"><b>' + esc(q.org_name) + '</b>' + badge(q.status) + '</div>' +
     '<div style="margin-top:14px;opacity:.9">' + esc(head) + '</div>' +
     (q.queue_no ? '<div class="num">#' + q.queue_no + '</div>' : '<div class="num" style="font-size:34px;margin:8px 0">No number yet</div><div class="muted small">Check in when you arrive to get your queue number.</div>') +
     '<div style="margin-top:12px">' + esc(q.service_name) + ' · ' + esc(q.provider_name) + '</div><div class="muted small">' + (q.source === 'walk_in' ? 'Walk-in' : esc(fmtDT(q.start_at, T.tz))) + '</div></div>' +
@@ -70,7 +70,7 @@ async function renderBoard() {
   var slug = params.get('org');
   var o = await sb.from('organizations').select('name,accent,logo_url').eq('slug', slug).maybeSingle();
   if (!o.data) { $('#app').innerHTML = '<div class="card empty">Not found</div>'; return; }
-  document.documentElement.style.setProperty('--accent', (o.data.accent && o.data.accent !== '#4f46e5' ? o.data.accent : '#4a78a8'));
+  setBrand(o.data.accent);
   $('#brandName').textContent = o.data.name; document.title = 'Queue board · ' + o.data.name;
   renderNav('<button class="btn sm" data-act="fullscreen">⛶ Full screen</button>');
   var prev = {};

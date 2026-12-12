@@ -75,14 +75,47 @@ function labelTables() {
 }
 try { new MutationObserver(function () { labelTables(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 
-/* ---------- theme ---------- */
-var THEME_ICON = { auto: '◐', light: '☀', dark: '☾' };
-function themeMode() { var t = store.get('bh_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; }
-function setTheme(m) {
-  if (m === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', m);
-  store.set('bh_theme', m); renderNav();
+/* ---------- appearance: Light / Dark / System ---------- */
+var THEME_OPTS = [['light', 'Light', 'Always use the light theme'], ['dark', 'Dark', 'Always use the dark theme'], ['system', 'System', 'Match your device setting']];
+var THEME_SVG = {
+  light: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  system: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>'
+};
+var _mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null, _themeMenu = false, _brand = null;
+function themePref() { var t = store.get('bh_theme'); return t === 'light' || t === 'dark' ? t : 'system'; }
+function themeResolved(pref) { pref = pref || themePref(); return pref === 'system' ? (_mq && _mq.matches ? 'dark' : 'light') : pref; }
+function applyTheme() {
+  var pref = themePref(), res = themeResolved(pref), r = document.documentElement;
+  r.setAttribute('data-theme', res); r.setAttribute('data-theme-pref', pref);
+  var m = document.querySelector('meta[name=theme-color]'), c = getComputedStyle(r).getPropertyValue('--color-canvas').trim(); if (m && c) m.setAttribute('content', c);
+  applyBrand();
 }
-function themeBtn() { var m = themeMode(); return '<button class="iconbtn" data-act="theme" title="Theme: ' + m + ' (click to change)" aria-label="Change theme, currently ' + m + '">' + THEME_ICON[m] + '</button>'; }
+function setThemePref(p) { store.set('bh_theme', p); _themeMenu = false; applyTheme(); renderNav(); }
+if (_mq) { var _onMq = function () { if (themePref() === 'system') { applyTheme(); renderNav(); } }; if (_mq.addEventListener) _mq.addEventListener('change', _onMq); else if (_mq.addListener) _mq.addListener(_onMq); }
+
+/* institution brand colour: keeps text on it readable and keeps it visible on both themes */
+function _rgb(h) { h = h.replace('#', ''); return [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+function _hex(c) { return '#' + c.map(function (v) { return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'); }).join(''); }
+function _lum(h) { var c = _rgb(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function _contrast(a, b) { var x = _lum(a), y = _lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function _mix(a, b, t) { var x = _rgb(a), y = _rgb(b); return _hex([0, 1, 2].map(function (i) { return x[i] + (y[i] - x[i]) * t; })); }
+function _ensure(h, bg, min, toward) { var t = 0, c = h; while (_contrast(c, bg) < min && t < 1) { t += 0.05; c = _mix(h, toward, t); } return c; }
+function setBrand(hex) { _brand = hex && /^#[0-9a-f]{6}$/i.test(hex) && hex.toLowerCase() !== '#4f46e5' && hex.toLowerCase() !== '#4a78a8' ? hex : null; applyBrand(); }
+function applyBrand() {
+  var st = document.documentElement.style, dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  if (!_brand) { ['--accent', '--accent-ink', '--accent-text'].forEach(function (p) { st.removeProperty(p); }); return; }
+  var surface = dark ? '#1b2438' : '#eceff5', fill = _ensure(_brand, surface, 3, dark ? '#ffffff' : '#000000');
+  var ink = _contrast(fill, '#ffffff') >= _contrast(fill, '#0a1220') ? '#ffffff' : '#0a1220';
+  st.setProperty('--accent', fill); st.setProperty('--accent-ink', ink); st.setProperty('--accent-text', _ensure(fill, surface, 5.2, dark ? '#ffffff' : '#000000'));
+}
+function themeBtn() {
+  var pref = themePref(), res = themeResolved(pref), cur = THEME_OPTS.filter(function (o) { return o[0] === pref; })[0];
+  var menu = _themeMenu ? '<div class="menu" role="menu" aria-label="Appearance" id="themeMenu"><div class="menutitle">Appearance</div>' + THEME_OPTS.map(function (o) {
+    return '<button class="menuitem" role="menuitemradio" aria-checked="' + (o[0] === pref) + '" data-act="setTheme" data-v="' + o[0] + '"><span class="ico">' + THEME_SVG[o[0]] + '</span><span><span>' + o[1] + '</span><small>' + (o[0] === 'system' ? 'Match your device (' + (_mq && _mq.matches ? 'dark' : 'light') + ' now)' : o[2]) + '</small></span><span class="tick" aria-hidden="true">✓</span></button>';
+  }).join('') + '</div>' : '';
+  return '<div class="menuwrap"><button class="iconbtn" id="themeBtn" data-act="themeMenu" aria-haspopup="menu" aria-expanded="' + _themeMenu + '" aria-controls="themeMenu" aria-label="Appearance: ' + cur[1] + (pref === 'system' ? ', following your device (' + res + ')' : '') + '" title="Appearance: ' + cur[1] + '">' + THEME_SVG[pref === 'system' ? res : pref] + '</button>' + menu + '</div>';
+}
 var NAV_EXTRA = '';
 function liteBtn() { var on = isLite(); return '<button class="iconbtn' + (on ? ' on' : '') + '" data-act="toggleLite" id="liteBtn" title="Low-data mode: ' + (on ? 'on' : 'off') + '" aria-label="Low-data mode ' + (on ? 'on' : 'off') + '">⚡</button>'; }
 function navLinks() {
@@ -113,7 +146,16 @@ document.addEventListener('submit', function (e) {
 document.addEventListener('change', function (e) { var el = e.target.closest('[data-change]'); if (el && changes[el.dataset.change]) changes[el.dataset.change](el, e); });
 document.addEventListener('input', function (e) { var el = e.target.closest('[data-input]'); if (el && inputs[el.dataset.input]) inputs[el.dataset.input](el, e); });
 acts.closeModal = function () { closeModal(); };
-acts.theme = function () { var m = themeMode(); setTheme(m === 'auto' ? 'light' : m === 'light' ? 'dark' : 'auto'); };
+acts.themeMenu = function () { _themeMenu = !_themeMenu; renderNav(); if (_themeMenu) setTimeout(function () { var el = $('#themeMenu [aria-checked=true]'); if (el) el.focus(); }, 0); };
+acts.setTheme = function (el) { setThemePref(el.dataset.v); setTimeout(function () { var b = $('#themeBtn'); if (b) b.focus(); }, 0); };
+function closeThemeMenu(focusBtn) { if (!_themeMenu) return; _themeMenu = false; renderNav(); if (focusBtn) { var b = $('#themeBtn'); if (b) b.focus(); } }
+document.addEventListener('click', function (e) { if (_themeMenu && !e.target.closest('.menuwrap')) closeThemeMenu(false); });
+document.addEventListener('keydown', function (e) {
+  if (!_themeMenu) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeThemeMenu(true); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { var items = [].slice.call(document.querySelectorAll('#themeMenu .menuitem')), i = items.indexOf(document.activeElement); e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+  if (e.key === 'Tab' && !e.target.closest('.menuwrap')) closeThemeMenu(false);
+});
 acts.toggleLite = function () { var on = !isLite(); document.documentElement.classList.toggle('lite', on); store.set('bh_lite', on ? '1' : '0'); liteLabel(); toast(on ? 'Low-data mode on: lighter pages, slower refresh' : 'Low-data mode off'); };
 function liteLabel() { renderNav(); }
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('.overlay')) closeModal(); });
@@ -227,7 +269,7 @@ function logEvent(kind, slug, label) {
 }
 async function route() {
   clearTimers(); closeModal();
-  document.documentElement.style.removeProperty('--accent');
+  setBrand(null);
   $('#brandName').textContent = 'Booking Hub'; $('#brandLogo').textContent = 'B'; document.title = 'Booking Hub';
   renderNav('');
   if (!configured) return setupScreen();
