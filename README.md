@@ -40,6 +40,21 @@ Set the webhook URL in the Paystack dashboard to `https://<ref>.supabase.co/func
     supabase secrets set ANTHROPIC_API_KEY=...   # optional: ASSISTANT_MODEL, ASSISTANT_DAILY_CAP
 Set `ASSISTANT: true` in `config.js`. It only suggests service/provider/date; it never books and never gives medical advice.
 
+## 5b. Monitoring (Super Admin + institution logs)
+Run `database/monitoring.sql` once in the Supabase SQL Editor (already included in schema.sql for new installs). Then:
+- `#/super` has Live activity (visitors and sign-ins), Users (everyone with an account and last sign-in), Audit log (all institutions), All bookings, plus the earlier tabs.
+- Each institution admin sees Team sign-ins, Visits and the Activity log under Activity.
+- No IP addresses are stored. Events are kept 90 days.
+
+## 5c. Modules by institution type (run database/modules.sql once)
+Each institution gets features based on its type, and admins can switch them under **Page & features**:
+- Clinics, hospitals, offices: appointments, live queue, walk-ins.
+- Hotels and guest houses: room types, nightly rates, check-in and check-out, no double booking, stay management.
+- Restaurants: tables with seats and a party-size question, plus events.
+- Salons, barbers, gyms: stylists or trainers, packages and memberships (staff sell and use visits), classes with limited places.
+- Every institution can add a cover image, about text, opening hours, WhatsApp and social links, a gallery and its own button wording.
+Payments for rooms, events and packages are taken at the venue (staff mark them paid). Online Paystack payment still works for appointments.
+
 ## 6. Roles
 - Admin (org owner or invited): everything for their institution.
 - Receptionist: queue, walk-ins, check-in, bookings.

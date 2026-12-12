@@ -22,11 +22,14 @@ async function loadSuper() {
   var s = await sb.rpc('platform_stats'); if (!s.error) P.stats = s.data;
 }
 function drawSuper() {
-  var st = P.stats, tabs = [['overview', 'Overview'], ['orgs', 'Institutions (' + P.orgs.length + ')'], ['reports', 'Reports (' + st.open_reports + ')'], ['reviews', 'Reviews']];
-  $('#app').innerHTML = '<div style="margin-bottom:14px"><h1 style="font-size:28px">Platform admin</h1></div><div class="tabs">' + tabs.map(function (t) { return '<button class="tab ' + (P.tab === t[0] ? 'on' : '') + '" data-act="pTab" data-k="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="pane"></div>';
-  ({ overview: superOverview, orgs: superOrgs, reports: superReports, reviews: superReviews })[P.tab]();
+  var st = P.stats, tabs = [['overview', 'Overview'], ['live', 'Live activity'], ['users', 'Users'], ['audit', 'Audit log'], ['allbk', 'All bookings'], ['orgs', 'Institutions (' + P.orgs.length + ')'], ['reports', 'Reports (' + st.open_reports + ')'], ['reviews', 'Reviews']];
+  TAB_ICON = Object.assign({}, TAB_ICON, { overview: '📈', live: '🟢', users: '👥', audit: '🕑', allbk: '📅', orgs: '🏢', reports: '🚩', reviews: '⭐' });
+  var icons = { overview: '📈', live: '🟢', users: '👥', audit: '🕑', allbk: '📅', orgs: '🏢', reports: '🚩', reviews: '⭐' };
+  var side = bottomNav(tabs, P.tab, 'pTab') + '<aside class="side glass"><nav class="sidenav">' + tabs.map(function (t) { return '<button class="sidebtn ' + (P.tab === t[0] ? 'on' : '') + '" data-act="pTab" data-k="' + t[0] + '"><span class="ico">' + icons[t[0]] + '</span><span>' + t[1] + '</span></button>'; }).join('') + '</nav></aside>';
+  $('#app').innerHTML = '<div class="dash">' + side + '<section class="dmain"><div style="margin-bottom:16px"><h1 style="font-size:26px">Platform admin</h1></div><div id="pane"></div></section></div>';
+  ({ overview: superOverview, live: superLive, users: superUsers, audit: superAudit, allbk: superBookings, orgs: superOrgs, reports: superReports, reviews: superReviews })[P.tab]();
 }
-acts.pTab = function (el) { P.tab = el.dataset.k; drawSuper(); };
+acts.pTab = function (el) { closeModal(); P.tab = el.dataset.k; drawSuper(); window.scrollTo(0, 0); };
 function superOverview() {
   var st = P.stats, days = st.per_day || [], max = Math.max.apply(null, [1].concat(days.map(function (d) { return d.n; })));
   var pending = P.orgs.filter(function (o) { return o.status === 'pending'; });
@@ -64,3 +67,46 @@ function superReviews() {
   }).join('') || '<div class="empty">No reviews yet.</div>') + '</div>';
 }
 acts.revHide = async function (el) { await sb.from('reviews').update({ hidden: el.dataset.h === 'true' }).eq('id', el.dataset.id); await loadSuper(); drawSuper(); };
+
+
+/* ---------- monitoring tabs (live data via security-definer functions) ---------- */
+function myTz() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } }
+function when(iso) { return iso ? fmtDT(iso, validTz(myTz())) : 'never'; }
+function ago(iso) { if (!iso) return 'never'; var m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
+async function monitorLoad(name, args, render) {
+  $('#pane').innerHTML = '<div class="empty">Loading…</div>';
+  var r = await sb.rpc(name, args || {});
+  if (P.tab === undefined) return;
+  if (r.error) { $('#pane').innerHTML = '<div class="card stack"><h3>Monitoring not installed yet</h3><p class="muted small">' + esc(r.error.message) + '</p><p class="small">Open <b>database/monitoring.sql</b> from your project, paste it into the Supabase SQL Editor and run it once. Then refresh.</p></div>'; return; }
+  render(r.data || []);
+}
+function superLive() {
+  monitorLoad('platform_events', { p_limit: 200 }, async function (ev) {
+    var h = await sb.rpc('platform_notification_health'), hd = h.data || [], cnt = function (s) { var x = hd.filter(function (r) { return r.status === s; })[0]; return x ? x.n : 0; };
+    var logins = ev.filter(function (e) { return e.kind === 'login'; }).length, visits = ev.filter(function (e) { return e.kind === 'visit'; }).length;
+    var today = ev.filter(function (e) { return Date.now() - new Date(e.created_at) < 864e5; });
+    $('#pane').innerHTML = '<div class="stats">' + [['Visits (last 200 events)', visits], ['Sign-ins', logins], ['Events in 24h', today.length], ['Emails/SMS sent (7d)', cnt('sent')], ['Waiting to send', cnt('waiting')], ['Failed to send', cnt('failed')]]
+      .map(function (x) { return '<div class="card stat"><span class="muted small">' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>' +
+      '<div class="card"><div class="row between"><h3>Who is on the site</h3><button class="btn sm" data-act="pRefresh">↻ Refresh</button></div><p class="muted small">Newest first. No IP addresses are stored.</p>' +
+      (ev.map(function (e) { return '<div class="li"><div>' + badge(e.kind === 'login' ? 'confirmed' : 'online', e.kind) + ' <b>' + esc(e.user_email || 'Visitor') + '</b> <span class="muted small">' + esc(e.path || '') + (e.org_name ? ' · ' + esc(e.org_name) : '') + ' · ' + esc(e.device || '') + '</span></div><span class="small muted">' + ago(e.created_at) + '</span></div>'; }).join('') || '<div class="empty">No activity yet. Open the site in another tab and refresh.</div>') + '</div>';
+  });
+}
+acts.pRefresh = function () { drawSuper(); };
+function superUsers() {
+  monitorLoad('platform_users', {}, function (us) {
+    $('#pane').innerHTML = '<div class="card tblwrap"><div class="row between"><h3>Everyone who has an account (' + us.length + ')</h3></div><table class="tbl"><thead><tr><th>Email</th><th>Role</th><th>Last sign-in</th><th>Joined</th><th>Verified</th></tr></thead><tbody>' +
+      us.map(function (u) { return '<tr><td><b>' + esc(u.email || '') + '</b></td><td class="small">' + esc(u.roles || 'customer') + '</td><td class="small">' + ago(u.last_sign_in_at) + '<div class="tiny muted">' + (u.last_sign_in_at ? esc(when(u.last_sign_in_at)) : '') + '</div></td><td class="small">' + esc(when(u.created_at)) + '</td><td>' + (u.confirmed ? '✓' : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  });
+}
+function superAudit() {
+  monitorLoad('platform_audit', { p_limit: 300 }, function (rows) {
+    $('#pane').innerHTML = '<div class="card"><h3>Audit log, all institutions</h3><p class="muted small">Every change to services, providers, bookings, team and settings.</p>' +
+      (rows.map(function (a) { return '<div class="li"><div><b>' + esc(a.action) + '</b> ' + esc(a.table_name) + ' <span class="muted small">by ' + esc(a.actor || 'system') + (a.org_name ? ' · ' + esc(a.org_name) : '') + '</span><div class="small muted">' + esc(a.summary || '') + '</div></div><span class="small muted">' + esc(when(a.created_at)) + '</span></div>'; }).join('') || '<div class="empty">Nothing logged yet.</div>') + '</div>';
+  });
+}
+function superBookings() {
+  monitorLoad('platform_bookings', { p_limit: 150 }, function (rows) {
+    $('#pane').innerHTML = '<div class="card tblwrap"><h3>Latest bookings, all institutions</h3><table class="tbl"><thead><tr><th>Ref</th><th>Institution</th><th>Service</th><th>Status</th><th>Source</th><th>Slot</th><th>Created</th></tr></thead><tbody>' +
+      rows.map(function (b) { return '<tr><td><b>' + esc(b.ref_code) + '</b></td><td>' + esc(b.org_name) + '</td><td>' + esc(b.service || '') + '</td><td>' + badge(b.status) + '</td><td>' + badge(b.source === 'walk_in' ? 'walk_in' : 'online', b.source === 'walk_in' ? 'walk-in' : 'online') + '</td><td class="small">' + esc(when(b.start_at)) + '</td><td class="small">' + ago(b.created_at) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  });
+}

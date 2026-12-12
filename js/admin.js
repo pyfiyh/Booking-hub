@@ -20,9 +20,9 @@ async function renderAdmin() {
   var prevTab = A && A.tab, prevFilter = A && A.filter;
   A = { user: user, orgId: pick.org_id, role: pick.role, provider_id: pick.provider_id, org: o.data, tab: prevTab, filter: prevFilter || 'upcoming',
         services: [], providers: [], branches: [], departments: [], avail: [], bookings: [], staff: [], notifs: [], audit: [], payments: [], reviews: [], waiting: [] };
-  var tabs = ROLE_TABS[A.role] || ROLE_TABS.provider;
+  var tabs = tabsFor(A.role, A.org);
   if (!A.tab || !tabs.some(function (t) { return t[0] === A.tab; })) A.tab = tabs[0][0];
-  document.documentElement.style.setProperty('--accent', A.org.accent || '#4f46e5');
+  document.documentElement.style.setProperty('--accent', (A.org.accent && A.org.accent !== '#4f46e5' ? A.org.accent : '#4a78a8'));
   $('#brandName').textContent = A.org.name; $('#brandLogo').innerHTML = A.org.logo_url ? '<img src="' + esc(A.org.logo_url) + '" alt="">' : esc(initials(A.org.name));
   document.title = 'Dashboard · ' + A.org.name;
   await loadAll(); drawAdmin(); subscribe();
@@ -59,13 +59,34 @@ function subscribe() {
   }).subscribe();
 }
 var PANES = {};
+var TAB_ICON = { bookings: '📅', queue: '🎟', services: '🧾', providers: '🧑‍⚕️', branches: '🏢', team: '👥', payments: '💳', reports: '📊', notifications: '🔔', activity: '🕑', settings: '⚙️' };
+function bottomNav(tabs, cur, act) {
+  var main = tabs.slice(0, 4), rest = tabs.slice(4), inRest = rest.some(function (t) { return t[0] === cur; });
+  return '<nav class="bnav glass" aria-label="Dashboard">' + main.map(function (t) {
+    return '<button class="bbtn ' + (cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || '•') + '</span><span>' + esc(t[1].replace(/ \(\d+\)$/, '').split(' & ')[0]) + '</span></button>';
+  }).join('') + (rest.length ? '<button class="bbtn ' + (inRest ? 'on' : '') + '" data-act="moreTabs" data-tabs=\'' + esc(JSON.stringify(rest)) + '\' data-cur="' + esc(cur) + '" data-tab-act="' + act + '"><span class="ico">☰</span><span>More</span></button>' : '') + '</nav>';
+}
+acts.moreTabs = function (el) {
+  var rest = JSON.parse(el.dataset.tabs), act = el.dataset.tabAct;
+  modal('<h3 style="margin-bottom:12px">More</h3><div class="stack-sm">' + rest.map(function (t) {
+    return '<button class="sidebtn ' + (el.dataset.cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || '•') + '</span><span>' + esc(t[1]) + '</span></button>';
+  }).join('') + '</div>');
+};
+function sidebar(tabs, cur, act, user, extra) {
+  return bottomNav(tabs, cur, act) + '<aside class="side glass"><nav class="sidenav" role="tablist">' + tabs.map(function (t) {
+    return '<button class="sidebtn ' + (cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || '•') + '</span><span>' + t[1] + '</span></button>';
+  }).join('') + '</nav>' + (extra || '') + '</aside>';
+}
 function drawAdmin() {
-  var tabs = ROLE_TABS[A.role] || ROLE_TABS.provider, o = A.org;
-  $('#app').innerHTML = '<div class="row between" style="margin-bottom:14px"><div><h1 style="font-size:28px">' + esc(o.name) + (o.verified ? ' <span class="verified" title="Verified">✓</span>' : '') + '</h1>' +
-    '<div class="small muted">Signed in as ' + esc(A.user.email) + ' · ' + badge(A.role === 'admin' ? 'confirmed' : 'pending', A.role) + '</div></div><a class="btn sm" href="' + esc(pubLink()) + '" target="_blank">Public page ↗</a></div>' +
+  var tabs = tabsFor(A.role, A.org), o = A.org;
+  if (!tabs.some(function (t) { return t[0] === A.tab; })) A.tab = tabs[0][0];
+  var extra = '<div class="sidefoot"><div class="small muted" style="word-break:break-all">' + esc(A.user.email) + '</div>' + badge(A.role === 'admin' ? 'confirmed' : 'pending', A.role) +
+    '<a class="btn sm block" style="margin-top:10px" href="' + esc(pubLink()) + '" target="_blank">Public page ↗</a></div>';
+  $('#app').innerHTML = '<div class="dash">' + sidebar(tabs, A.tab, 'tab', A.user, extra) + '<section class="dmain">' +
+    '<div class="row between" style="margin-bottom:16px"><div class="row nowrap">' + orgLogo(o, 'logo') + '<div><h1 style="font-size:26px">' + esc(o.name) + (o.verified ? ' <span class="verified" title="Verified">✓</span>' : '') + '</h1><div class="small muted">' + esc((tabs.filter(function (t) { return t[0] === A.tab; })[0] || [0, ''])[1]) + '</div></div></div></div>' +
     (o.status === 'pending' ? '<div class="banner warn" style="margin-bottom:14px"><b>Waiting for approval.</b> Your page is not visible to the public until the platform team approves it.</div>' : '') +
     (o.status === 'suspended' ? '<div class="banner bad" style="margin-bottom:14px"><b>This organisation is suspended.</b> Contact the platform team.</div>' : '') +
-    '<div class="tabs" role="tablist">' + tabs.map(function (t) { return '<button class="tab ' + (A.tab === t[0] ? 'on' : '') + '" data-act="tab" data-k="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="pane"></div>';
+    '<div id="pane"></div></section></div>';
   drawTab();
 }
 var qTimer = null;
@@ -74,7 +95,7 @@ function drawTab() {
   (PANES[A.tab] || PANES.bookings)();
   if (A.tab === 'queue') qTimer = every(30000, function () { if (A && A.tab === 'queue' && $('#pane') && !$('.overlay')) PANES.queue(); });
 }
-acts.tab = function (el) { A.tab = el.dataset.k; drawAdmin(); };
+acts.tab = function (el) { closeModal(); A.tab = el.dataset.k; drawAdmin(); window.scrollTo(0, 0); };
 var providerName = function (id) { var p = A.providers.filter(function (x) { return x.id === id; })[0]; return p ? p.name : ''; };
 function answersHtml(b) {
   var f = A.org.custom_fields || [], a = b.answers || {}, out = [];
@@ -245,12 +266,13 @@ PANES.providers = function () {
       '<div class="two"><input name="start" type="time" value="09:00" required aria-label="Start"><input name="end" type="time" value="17:00" required aria-label="End"></div><label class="check"><input type="checkbox" name="extra"> <span>Add as extra block (e.g. after a lunch break) instead of replacing</span></label><button class="btn sm primary" type="submit">Apply hours</button></form></div></div>';
   }).join('') + '<div class="card"><h3 style="margin-bottom:6px">Add a provider</h3><p class="muted small" style="margin-bottom:10px">A doctor, lecturer, stylist, table, room: anything people can book.</p><form data-form="prov" class="stack-sm">' +
     '<div class="two"><div class="field"><label>Name</label><input name="name" required placeholder="Dr. Mensah / Table 4"></div><div class="field"><label>Title / detail</label><input name="title" placeholder="Cardiologist / Seats 4"></div></div>' +
+    (orgFeatures(A.org).tables ? '<div class="field"><label>Seats (for tables)</label><input name="capacity" type="number" min="1" max="50" placeholder="4"></div>' : '') +
     (A.branches.length || A.departments.length ? '<div class="two">' + (A.branches.length ? '<select name="branch_id" aria-label="Branch">' + optList(A.branches, null, 'All branches') + '</select>' : '') + (A.departments.length ? '<select name="department_id" aria-label="Department">' + optList(A.departments, null, 'No department') + '</select>' : '') + '</div>' : '') +
     '<div class="field"><label>Offers (leave empty for all services)</label><div class="days">' + (A.services.map(function (s) { return '<label><input type="checkbox" name="svc" value="' + s.id + '">' + esc(s.name) + '</label>'; }).join('') || '<span class="muted small">Add services first</span>') + '</div></div><button class="btn primary" type="submit">Add provider</button></form></div></div>';
 };
 forms.prov = async function (f) {
   var fd = new FormData(f);
-  var r = await sb.from('providers').insert({ org_id: A.orgId, name: fd.get('name').trim(), title: fd.get('title') || null, service_ids: fd.getAll('svc'), branch_id: fd.get('branch_id') || null, department_id: fd.get('department_id') || null });
+  var r = await sb.from('providers').insert({ org_id: A.orgId, name: fd.get('name').trim(), title: fd.get('title') || null, service_ids: fd.getAll('svc'), branch_id: fd.get('branch_id') || null, department_id: fd.get('department_id') || null, capacity: fd.get('capacity') ? +fd.get('capacity') : null });
   if (r.error) return toast(r.error.message); await loadAll(); PANES.providers();
 };
 changes.provBranch = async function (el) { await sb.from('providers').update({ branch_id: el.value || null }).eq('id', el.dataset.id); await loadAll(); };
@@ -348,8 +370,19 @@ PANES.notifications = function () {
 /* ================================================================ ACTIVITY */
 PANES.activity = function () {
   var tz = atz();
-  $('#pane').innerHTML = '<div class="card"><h3>Activity log</h3><p class="muted small">Who changed what. Kept for accountability and data-protection audits.</p>' +
-    (A.audit.map(function (a) { return '<div class="li"><div><b>' + esc(a.action) + '</b> ' + esc(a.table_name) + ' <span class="muted small">by ' + esc(a.actor) + '</span><div class="small muted">' + esc(a.summary || '') + '</div></div><span class="small muted">' + esc(fmt(a.created_at, tz, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span></div>'; }).join('') || '<div class="empty">Nothing yet.</div>') + '</div>';
+  $('#pane').innerHTML = '<div class="cols"><div class="card"><h3>Team sign-ins</h3><p class="muted small">When each staff member last signed in.</p><div id="staffAct" class="muted small">Loading…</div></div>' +
+    '<div class="card"><h3>Visits and sign-ins</h3><p class="muted small">Visitors to your public page and people who signed in. No IP addresses are stored.</p><div id="visitAct" class="muted small">Loading…</div></div></div>' +
+    '<div class="card" style="margin-top:14px"><h3>Activity log</h3><p class="muted small">Who changed what. Kept for accountability and data-protection audits.</p>' +
+    (A.audit.map(function (a) { return '<div class="li"><div><b>' + esc(a.action) + '</b> ' + esc(a.table_name) + ' <span class="muted small">by ' + esc(a.actor) + '</span><div class="small muted">' + esc(a.summary || '') + '</div></div><span class="small muted">' + esc(fmtDT(a.created_at, tz)) + '</span></div>'; }).join('') || '<div class="empty">Nothing yet.</div>') + '</div>';
+  var ago = function (iso) { if (!iso) return 'never'; var m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+  sb.rpc('org_staff_activity', { p_org: A.orgId }).then(function (r) {
+    var el = $('#staffAct'); if (!el) return;
+    el.innerHTML = r.error ? 'Run database/monitoring.sql in Supabase to turn this on.' : ((r.data || []).map(function (s) { return '<div class="li"><div><b>' + esc(s.email) + '</b> ' + badge('confirmed', s.role) + '</div><span class="small muted">' + ago(s.last_sign_in_at) + '</span></div>'; }).join('') || 'No team yet.');
+  });
+  sb.rpc('org_events', { p_org: A.orgId, p_limit: 60 }).then(function (r) {
+    var el = $('#visitAct'); if (!el) return;
+    el.innerHTML = r.error ? 'Run database/monitoring.sql in Supabase to turn this on.' : ((r.data || []).map(function (e) { return '<div class="li"><div>' + badge(e.kind === 'login' ? 'confirmed' : 'online', e.kind) + ' <b>' + esc(e.user_email || 'Visitor') + '</b> <span class="muted tiny">' + esc(e.path || '') + ' · ' + esc(e.device || '') + '</span></div><span class="small muted">' + ago(e.created_at) + '</span></div>'; }).join('') || 'No visits recorded yet.');
+  });
 };
 
 /* ================================================================ SETTINGS */
@@ -413,9 +446,9 @@ function orgCreateScreen() {
   renderNav('<button class="btn sm ghost" data-act="signout">Sign out</button>');
   $('#app').innerHTML = '<div class="card stack" style="max-width:540px;margin:30px auto"><h2>Set up your organisation</h2><p class="muted small">This creates your public booking page. You can change everything later.</p>' +
     '<form data-form="orgCreate" class="stack"><div class="field"><label>Name</label><input name="name" required placeholder="e.g. Sunrise Medical Centre"></div>' +
-    '<div class="two"><div class="field"><label>Type</label><select name="type">' + ['clinic', 'hospital', 'doctor', 'dentist', 'university', 'government office', 'salon', 'restaurant', 'gym', 'other'].map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></div>' +
+    '<div class="two"><div class="field"><label>Type</label><select name="type">' + ['clinic', 'hospital', 'doctor', 'dentist', 'university', 'government office', 'salon', 'barber', 'spa', 'restaurant', 'gym', 'hotel', 'guest house', 'other'].map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></div>' +
     '<div class="field"><label>Time zone</label><input name="timezone" value="' + esc(browserTz()) + '" required></div></div>' +
-    '<div class="field"><label>Tagline (optional)</label><input name="tagline" placeholder="Care you can book in a minute"></div><div class="field"><label>Brand colour</label><input name="accent" type="color" value="#4f46e5"></div>' +
+    '<div class="field"><label>Tagline (optional)</label><input name="tagline" placeholder="Care you can book in a minute"></div><div class="field"><label>Brand colour</label><input name="accent" type="color" value="#4a78a8"></div>' +
     '<button class="btn primary block" type="submit">Create booking page</button></form></div>';
 }
 forms.orgCreate = async function (f) {

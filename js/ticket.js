@@ -6,7 +6,7 @@ async function renderTicket() {
   $('#app').innerHTML = '<div class="empty">Loading your ticket…</div>';
   var o = await sb.from('organizations').select('name,accent,timezone,verified,logo_url,slug').eq('slug', slug).maybeSingle();
   if (!o.data) { $('#app').innerHTML = '<div class="card empty">Ticket not found. <a href="./">Back</a></div>'; return; }
-  document.documentElement.style.setProperty('--accent', o.data.accent || '#4f46e5');
+  document.documentElement.style.setProperty('--accent', (o.data.accent && o.data.accent !== '#4f46e5' ? o.data.accent : '#4a78a8'));
   $('#brandName').textContent = o.data.name; $('#brandLogo').innerHTML = o.data.logo_url ? '<img src="' + esc(o.data.logo_url) + '" alt="">' : esc(initials(o.data.name));
   document.title = 'Your ticket · ' + o.data.name;
   T = { ref: ref, email: email, org: o.data, tz: tzOf(o.data), last: null, alerted: {}, alertsOn: false };
@@ -70,7 +70,7 @@ async function renderBoard() {
   var slug = params.get('org');
   var o = await sb.from('organizations').select('name,accent,logo_url').eq('slug', slug).maybeSingle();
   if (!o.data) { $('#app').innerHTML = '<div class="card empty">Not found</div>'; return; }
-  document.documentElement.style.setProperty('--accent', o.data.accent || '#4f46e5');
+  document.documentElement.style.setProperty('--accent', (o.data.accent && o.data.accent !== '#4f46e5' ? o.data.accent : '#4a78a8'));
   $('#brandName').textContent = o.data.name; document.title = 'Queue board · ' + o.data.name;
   renderNav('<button class="btn sm" data-act="fullscreen">⛶ Full screen</button>');
   var prev = {};

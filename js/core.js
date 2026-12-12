@@ -65,6 +65,16 @@ function downloadFile(name, text, type) { var a = document.createElement('a'); a
 function csvOf(rows) { return rows.map(function (r) { return r.map(function (c) { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\n'); }
 function orgLogo(o, cls) { return '<span class="' + (cls || 'logo') + '">' + (o && o.logo_url ? '<img src="' + esc(o.logo_url) + '" alt="" loading="lazy">' : esc(initials(o ? o.name : 'B'))) + '</span>'; }
 
+/* ---------- phone layout: label table cells so rows can render as cards ---------- */
+function labelTables() {
+  document.querySelectorAll('table.tbl').forEach(function (t) {
+    if (t.dataset.lbl) return; t.dataset.lbl = '1';
+    var hs = [].map.call(t.querySelectorAll('thead th'), function (h) { return h.textContent.trim(); });
+    t.querySelectorAll('tbody tr').forEach(function (tr) { [].forEach.call(tr.children, function (td, i) { if (hs[i]) td.setAttribute('data-label', hs[i]); }); });
+  });
+}
+try { new MutationObserver(function () { labelTables(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+
 /* ---------- theme ---------- */
 var THEME_ICON = { auto: '◐', light: '☀', dark: '☾' };
 function themeMode() { var t = store.get('bh_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; }
@@ -74,7 +84,18 @@ function setTheme(m) {
 }
 function themeBtn() { var m = themeMode(); return '<button class="iconbtn" data-act="theme" title="Theme: ' + m + ' (click to change)" aria-label="Change theme, currently ' + m + '">' + THEME_ICON[m] + '</button>'; }
 var NAV_EXTRA = '';
-function renderNav(extra) { if (extra !== undefined) NAV_EXTRA = extra; $('#nav').innerHTML = NAV_EXTRA + themeBtn(); }
+function liteBtn() { var on = isLite(); return '<button class="iconbtn' + (on ? ' on' : '') + '" data-act="toggleLite" id="liteBtn" title="Low-data mode: ' + (on ? 'on' : 'off') + '" aria-label="Low-data mode ' + (on ? 'on' : 'off') + '">⚡</button>'; }
+function navLinks() {
+  var h = location.hash || '', q = location.search || '';
+  var cur = /^#\/account/.test(h) ? 'account' : /^#\/(admin|super)/.test(h) ? 'staff' : (q ? 'org' : 'home');
+  return '<a class="navlink' + (cur === 'home' ? ' on' : '') + '" href="./">Home</a>' +
+    '<a class="navlink' + (cur === 'account' ? ' on' : '') + '" href="#/account">My bookings</a>' +
+    '<a class="navlink' + (cur === 'staff' ? ' on' : '') + '" href="#/admin">Staff</a>';
+}
+function renderNav(extra) {
+  if (extra !== undefined) NAV_EXTRA = extra;
+  $('#nav').innerHTML = '<div class="navlinks">' + navLinks() + '</div><div class="navtools">' + NAV_EXTRA + liteBtn() + themeBtn() + '</div>';
+}
 
 /* ---------- event delegation ---------- */
 var acts = {}, forms = {}, changes = {}, inputs = {};
@@ -94,7 +115,7 @@ document.addEventListener('input', function (e) { var el = e.target.closest('[da
 acts.closeModal = function () { closeModal(); };
 acts.theme = function () { var m = themeMode(); setTheme(m === 'auto' ? 'light' : m === 'light' ? 'dark' : 'auto'); };
 acts.toggleLite = function () { var on = !isLite(); document.documentElement.classList.toggle('lite', on); store.set('bh_lite', on ? '1' : '0'); liteLabel(); toast(on ? 'Low-data mode on: lighter pages, slower refresh' : 'Low-data mode off'); };
-function liteLabel() { var b = $('#liteBtn'); if (b) b.textContent = 'Low-data mode: ' + (isLite() ? 'on' : 'off'); }
+function liteLabel() { renderNav(); }
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('.overlay')) closeModal(); });
 
 /* ---------- auth ---------- */
@@ -196,6 +217,14 @@ function every(ms, fn) { var id = setInterval(fn, ms); timers.push(id); return i
 function clearTimers() { timers.forEach(clearInterval); timers = []; }
 var params = new URLSearchParams(location.search);
 
+function logEvent(kind, slug, label) {
+  try {
+    if (!configured || !sb) return;
+    var sid = sessionStorage.getItem('bh_sid');
+    if (!sid) { sid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('bh_sid', sid); }
+    sb.rpc('log_event', { p_kind: kind, p_org_slug: slug || null, p_path: label || '', p_sid: sid, p_device: window.innerWidth < 700 ? 'mobile' : 'desktop' }).then(function () {}, function () {});
+  } catch (e) {}
+}
 async function route() {
   clearTimers(); closeModal();
   document.documentElement.style.removeProperty('--accent');
@@ -203,6 +232,8 @@ async function route() {
   renderNav('');
   if (!configured) return setupScreen();
   var h = location.hash, org = params.get('org');
+  logEvent('visit', org, h.indexOf('#/admin') === 0 ? 'staff dashboard' : h.indexOf('#/super') === 0 ? 'platform admin' : h.indexOf('#/account') === 0 ? 'my bookings' :
+    org && params.get('board') ? 'waiting-room board' : org && params.get('ticket') ? 'ticket page' : org ? 'booking page' : 'home');
   if (h.indexOf('#/admin') === 0) return renderAdmin();
   if (h.indexOf('#/super') === 0) return renderSuper();
   if (h.indexOf('#/account') === 0) return renderAccount();
@@ -219,7 +250,7 @@ function boot() {
   liteLabel();
   if (configured) {
     sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
-    sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') _user = null; });
+    sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') _user = null; if (ev === 'SIGNED_IN') setTimeout(function () { logEvent('login', params.get('org'), 'signed in'); }, 300); });
   }
   if (!isLite()) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'; document.head.appendChild(l); }
   window.addEventListener('hashchange', route);

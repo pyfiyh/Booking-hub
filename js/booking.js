@@ -52,13 +52,14 @@ async function renderBooking() {
   S = { org: org, services: r[0].data || [], providers: provs, branches: r[2].data || [], departments: r[3].data || [], avail: av.data || [], reviews: r[4].data || [],
         user: user, fav: fav, tz: tzOf(org), stack: [], branch: null, dept: null, svc: null, prov: null, slot: null, pickDate: null, pickPart: 'any', prefProv: null, chat: [] };
   S.step = S.branches.length > 1 ? 'branch' : 'service';
-  document.documentElement.style.setProperty('--accent', org.accent || '#4f46e5');
+  S.mode = defaultMode(org); S.feat = orgFeatures(org); S.party = S.feat.tables ? 2 : null;
+  document.documentElement.style.setProperty('--accent', (org.accent && org.accent !== '#4f46e5' ? org.accent : '#4a78a8'));
   $('#brandName').textContent = org.name; $('#brandLogo').innerHTML = org.logo_url ? '<img src="' + esc(org.logo_url) + '" alt="">' : esc(initials(org.name));
   document.title = org.name + ' · Book online';
   renderNav('<button class="btn sm" data-act="manage">Manage booking</button>');
   drawBooking();
   if (params.get('paid')) handlePaidReturn();
-  else if (params.get('manage')) openManage(params.get('manage'), params.get('email') || '');
+  else if (params.get('manage') || params.get('stay') || params.get('event') || params.get('package')) openManage(params.get('manage') || params.get('stay') || params.get('event') || params.get('package'), params.get('email') || '');
 }
 function avgRating() { var rs = S.reviews; return rs.length ? rs.reduce(function (a, b) { return a + b.rating; }, 0) / rs.length : 0; }
 function stepBar() {
@@ -67,14 +68,14 @@ function stepBar() {
 }
 function orgHeader() {
   var o = S.org, a = avgRating();
-  return '<section class="hero"><div class="orghead">' + orgLogo(o, 'logo') + '<div style="min-width:0"><div class="row"><span class="pill">' + esc(o.type) + '</span>' +
+  return coverHtml() + '<section class="hero"><div class="orghead">' + orgLogo(o, 'logo') + '<div style="min-width:0"><div class="row"><span class="pill">' + esc(o.type) + '</span>' +
     (o.verified ? '<span class="badge b-verified" title="Identity checked by the platform">✓ Verified</span>' : '') + '</div>' +
     '<h1 style="margin-top:8px">' + esc(o.name) + '</h1>' +
     (S.reviews.length ? '<div class="small" style="margin-top:4px">' + starsHtml(a) + ' <b>' + a.toFixed(1) + '</b> <span class="muted">(' + S.reviews.length + ' reviews)</span></div>' : '') + '</div></div>' +
     (o.tagline ? '<p>' + esc(o.tagline) + '</p>' : '') +
     '<div class="row small muted" style="margin-top:10px">' + (o.address ? '<span>📍 ' + esc(o.address) + '</span>' : '') + (o.phone ? '<a href="tel:' + esc(o.phone) + '">📞 ' + esc(o.phone) + '</a>' : '') +
     '<button class="linkbtn" data-act="fav">' + (S.fav ? '♥ Saved' : '♡ Save') + '</button></div>' +
-    (o.about ? '<p class="small muted" style="margin-top:10px;max-width:640px">' + esc(o.about) + '</p>' : '') + '</section>';
+    (o.about ? '<p class="small muted" style="margin-top:10px;max-width:640px">' + esc(o.about) + '</p>' : '') + orgExtras() + modeBar() + '</section>';
 }
 function payNote(s) {
   if (!CFG.PAYMENTS || !s || s.payment_mode === 'none') return '';
@@ -85,7 +86,8 @@ function providersFor(svc) {
   return S.providers.filter(function (p) {
     return (!p.service_ids || !p.service_ids.length || p.service_ids.indexOf(svc.id) >= 0) &&
       S.avail.some(function (a) { return a.provider_id === p.id; }) &&
-      (!S.branch || !p.branch_id || p.branch_id === S.branch.id);
+      (!S.branch || !p.branch_id || p.branch_id === S.branch.id) &&
+      (!S.party || !p.capacity || p.capacity >= S.party);
   });
 }
 function customFieldHtml(f) {
@@ -97,6 +99,7 @@ function customFieldHtml(f) {
   return '<div class="field">' + lab + '<input id="' + id + '" name="' + id + '"' + req + '></div>';
 }
 function drawBooking() {
+  if (S.mode && S.mode !== 'appointments') return drawModule();
   var el = $('#app'), o = S.org, step = S.step;
   if (step === 'branch') {
     el.innerHTML = orgHeader() + stepBar() + '<h2 style="margin-bottom:12px">Which branch?</h2><div class="grid g2">' +
@@ -112,7 +115,8 @@ function drawBooking() {
   } else if (step === 'who') {
     var provs = providersFor(S.svc);
     el.innerHTML = stepBar() + '<button class="btn ghost sm" data-act="back">← Back</button>' +
-      '<h2 style="margin:10px 0 12px">Choose who and when <span class="muted" style="font-weight:500">· ' + esc(S.svc.name) + '</span></h2>' +
+      '<h2 style="margin:10px 0 12px">Choose ' + (S.feat && S.feat.tables ? 'a table' : 'who') + ' and when <span class="muted" style="font-weight:500">· ' + esc(S.svc.name) + '</span></h2>' +
+      (S.feat && S.feat.tables ? '<div class="card flat" style="margin-bottom:14px"><label style="font-weight:650">How many people?</label><div class="chips" style="margin-top:8px">' + [1, 2, 3, 4, 5, 6, 8, 10, 12].map(function (n) { return '<button class="chip ' + (S.party === n ? 'on' : '') + '" data-act="party" data-n="' + n + '">' + n + '</button>'; }).join('') + '</div></div>' : '') +
       '<div class="grid g2" style="margin-bottom:18px">' + (provs.map(function (p) {
         var dep = S.departments.filter(function (d) { return d.id === p.department_id; })[0];
         return '<button class="card opt ' + (S.prov && S.prov.id === p.id ? 'sel' : '') + '" data-act="pickProv" data-id="' + p.id + '"><div class="row nowrap"><div class="avatar">' + esc(initials(p.name)) + '</div><div><h3>' + esc(p.name) + '</h3><div class="muted small">' + esc([p.title, dep && dep.name].filter(Boolean).join(' · ')) + '</div></div></div></button>';
@@ -176,7 +180,7 @@ forms.book = async function (f) {
   (S.org.custom_fields || []).forEach(function (cf) {
     var val = v['cf_' + cf.key]; answers[cf.key] = cf.type === 'checkbox' ? (val ? 'true' : 'false') : (val || '');
   });
-  var r = await sb.rpc('create_booking', { p_provider: S.prov.id, p_service: S.svc.id, p_start: S.slot.toISOString(), p_name: v.name, p_email: v.email, p_phone: v.phone || null, p_notes: v.notes || null, p_answers: answers, p_notify_phone: !!v.notify_phone });
+  var r = await sb.rpc('create_booking', { p_provider: S.prov.id, p_service: S.svc.id, p_start: S.slot.toISOString(), p_name: v.name, p_email: v.email, p_phone: v.phone || null, p_notes: ((S.feat && S.feat.tables && S.party) ? 'Party of ' + S.party + (v.notes ? '. ' : '') : '') + (v.notes || '') || null, p_answers: answers, p_notify_phone: !!v.notify_phone });
   if (r.error) { toast(errMsg(r.error)); if (isClash(r.error)) { S.step = 'who'; S.slot = null; drawBooking(); } return; }
   var res = r.data, unpaid = res.payment_status === 'unpaid';
   S.done = { ref: res.ref, email: v.email.toLowerCase().trim(), unpaid: unpaid };
@@ -335,3 +339,5 @@ function applyIntent(i) {
   else { S.step = 'service'; }
   closeModal(); drawBooking();
 }
+
+acts.party = function (el) { S.party = +el.dataset.n; if (S.prov && S.prov.capacity && S.prov.capacity < S.party) { S.prov = null; S.slot = null; } drawBooking(); };
