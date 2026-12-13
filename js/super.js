@@ -23,8 +23,8 @@ async function loadSuper() {
 }
 function drawSuper() {
   var st = P.stats, tabs = [['overview', 'Overview'], ['live', 'Live activity'], ['users', 'Users'], ['audit', 'Audit log'], ['allbk', 'All bookings'], ['orgs', 'Institutions (' + P.orgs.length + ')'], ['reports', 'Reports (' + st.open_reports + ')'], ['reviews', 'Reviews']];
-  TAB_ICON = Object.assign({}, TAB_ICON, { overview: '📈', live: '🟢', users: '👥', audit: '🕑', allbk: '📅', orgs: '🏢', reports: '🚩', reviews: '⭐' });
-  var icons = { overview: '📈', live: '🟢', users: '👥', audit: '🕑', allbk: '📅', orgs: '🏢', reports: '🚩', reviews: '⭐' };
+  TAB_ICON = Object.assign({}, TAB_ICON, { overview: ic('overview'), live: ic('live'), users: ic('team'), audit: ic('audit'), allbk: ic('bookings'), orgs: ic('branches'), reports: ic('flag'), reviews: ic('events') });
+  var icons = TAB_ICON;
   var side = bottomNav(tabs, P.tab, 'pTab') + '<aside class="side glass"><nav class="sidenav">' + tabs.map(function (t) { return '<button class="sidebtn ' + (P.tab === t[0] ? 'on' : '') + '" data-act="pTab" data-k="' + t[0] + '"><span class="ico">' + icons[t[0]] + '</span><span>' + t[1] + '</span></button>'; }).join('') + '</nav></aside>';
   $('#app').innerHTML = '<div class="dash">' + side + '<section class="dmain"><div style="margin-bottom:16px"><h1 style="font-size:26px">Platform admin</h1></div><div id="pane"></div></section></div>';
   ({ overview: superOverview, live: superLive, users: superUsers, audit: superAudit, allbk: superBookings, orgs: superOrgs, reports: superReports, reviews: superReviews })[P.tab]();

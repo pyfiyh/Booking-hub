@@ -59,22 +59,22 @@ function subscribe() {
   }).subscribe();
 }
 var PANES = {};
-var TAB_ICON = { bookings: '📅', queue: '🎟', services: '🧾', providers: '🧑‍⚕️', branches: '🏢', team: '👥', payments: '💳', reports: '📊', notifications: '🔔', activity: '🕑', settings: '⚙️' };
+var TAB_ICON = {}; Object.keys(ICONS).forEach(function (k) { TAB_ICON[k] = ic(k, 20); });
 function bottomNav(tabs, cur, act) {
   var main = tabs.slice(0, 4), rest = tabs.slice(4), inRest = rest.some(function (t) { return t[0] === cur; });
   return '<nav class="bnav glass" aria-label="Dashboard">' + main.map(function (t) {
-    return '<button class="bbtn ' + (cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || '•') + '</span><span>' + esc(t[1].replace(/ \(\d+\)$/, '').split(' & ')[0]) + '</span></button>';
-  }).join('') + (rest.length ? '<button class="bbtn ' + (inRest ? 'on' : '') + '" data-act="moreTabs" data-tabs=\'' + esc(JSON.stringify(rest)) + '\' data-cur="' + esc(cur) + '" data-tab-act="' + act + '"><span class="ico">☰</span><span>More</span></button>' : '') + '</nav>';
+    return '<button class="bbtn ' + (cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || ic('overview', 20)) + '</span><span>' + esc(t[1].replace(/ \(\d+\)$/, '').split(' & ')[0]) + '</span></button>';
+  }).join('') + (rest.length ? '<button class="bbtn ' + (inRest ? 'on' : '') + '" data-act="moreTabs" data-tabs=\'' + esc(JSON.stringify(rest)) + '\' data-cur="' + esc(cur) + '" data-tab-act="' + act + '"><span class="ico">' + ic('menu', 20) + '</span><span>More</span></button>' : '') + '</nav>';
 }
 acts.moreTabs = function (el) {
   var rest = JSON.parse(el.dataset.tabs), act = el.dataset.tabAct;
   modal('<h3 style="margin-bottom:12px">More</h3><div class="stack-sm">' + rest.map(function (t) {
-    return '<button class="sidebtn ' + (el.dataset.cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || '•') + '</span><span>' + esc(t[1]) + '</span></button>';
+    return '<button class="sidebtn ' + (el.dataset.cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || ic('overview', 20)) + '</span><span>' + esc(t[1]) + '</span></button>';
   }).join('') + '</div>');
 };
 function sidebar(tabs, cur, act, user, extra) {
   return bottomNav(tabs, cur, act) + '<aside class="side glass"><nav class="sidenav" role="tablist">' + tabs.map(function (t) {
-    return '<button class="sidebtn ' + (cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || '•') + '</span><span>' + t[1] + '</span></button>';
+    return '<button class="sidebtn ' + (cur === t[0] ? 'on' : '') + '" data-act="' + act + '" data-k="' + t[0] + '"><span class="ico">' + (TAB_ICON[t[0]] || ic('overview', 20)) + '</span><span>' + t[1] + '</span></button>';
   }).join('') + '</nav>' + (extra || '') + '</aside>';
 }
 function drawAdmin() {
@@ -83,7 +83,7 @@ function drawAdmin() {
   var extra = '<div class="sidefoot"><div class="small muted" style="word-break:break-all">' + esc(A.user.email) + '</div>' + badge(A.role === 'admin' ? 'confirmed' : 'pending', A.role) +
     '<a class="btn sm block" style="margin-top:10px" href="' + esc(pubLink()) + '" target="_blank">Public page ↗</a></div>';
   $('#app').innerHTML = '<div class="dash">' + sidebar(tabs, A.tab, 'tab', A.user, extra) + '<section class="dmain">' +
-    '<div class="row between" style="margin-bottom:16px"><div class="row nowrap">' + orgLogo(o, 'logo') + '<div><h1 style="font-size:26px">' + esc(o.name) + (o.verified ? ' <span class="verified" title="Verified">✓</span>' : '') + '</h1><div class="small muted">' + esc((tabs.filter(function (t) { return t[0] === A.tab; })[0] || [0, ''])[1]) + '</div></div></div></div>' +
+    '<header class="dhead" style="--t:' + typeStyle(o.type).c + '"><div class="dlogo">' + orgLogo(o, 'logo') + '<i class="livedot' + (o.status === 'approved' || !o.status ? ' on' : '') + '" title="' + (o.status === 'pending' ? 'Waiting for approval' : o.status === 'suspended' ? 'Suspended' : 'Live') + '"></i></div><div class="dinfo"><div class="dmeta"><span class="dtype">' + ic(typeStyle(o.type).ic, 15) + ' ' + esc(o.type || 'Organisation') + '</span><span class="dstat">' + (o.status === 'pending' ? 'Waiting for approval' : o.status === 'suspended' ? 'Suspended' : 'Live') + '</span></div><h1>' + esc(o.name) + (o.verified ? ' <span class="verified" title="Verified">✓</span>' : '') + '</h1><div class="dcrumb">' + esc((tabs.filter(function (t) { return t[0] === A.tab; })[0] || [0, ''])[1]) + '</div></div></header>' +
     (o.status === 'pending' ? '<div class="banner warn" style="margin-bottom:14px"><b>Waiting for approval.</b> Your page is not visible to the public until the platform team approves it.</div>' : '') +
     (o.status === 'suspended' ? '<div class="banner bad" style="margin-bottom:14px"><b>This organisation is suspended.</b> Contact the platform team.</div>' : '') +
     '<div id="pane"></div></section></div>';

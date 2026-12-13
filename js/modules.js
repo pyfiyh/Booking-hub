@@ -54,6 +54,7 @@ function tabsFor(role, org) {
   if (role === 'provider') return ROLE_TABS.provider;
   var f = orgFeatures(org), T = [], add = function (k, l) { T.push([k, l]); };
   if (role === 'admin') {
+    add('overview', 'Overview');
     if (f.appointments || f.queue) add('bookings', 'Bookings');
     if (f.queue) add('queue', 'Queue');
     if (f.rooms) add('rooms', 'Rooms & stays');
@@ -73,7 +74,6 @@ function tabsFor(role, org) {
   if (!T.length) add('bookings', 'Bookings');
   return T;
 }
-TAB_ICON = Object.assign(TAB_ICON, { rooms: '🛏', events: '🎫', packages: '🎁', page: '🎨' });
 
 /* ================================================================ ADMIN: page & features */
 PANES.page = function () {
@@ -384,3 +384,28 @@ forms.lookup = async function (f) {
 };
 acts.stayCancel = async function (el) { if (!confirm('Cancel this stay?')) return; var r = await sb.rpc('cancel_stay', { p_ref: el.dataset.ref, p_email: el.dataset.email }); if (r.error) return toast(r.error.message); toast('Stay cancelled'); forms.lookup($('[data-form=lookup]')); };
 acts.ticketCancel = async function (el) { if (!confirm('Cancel this booking?')) return; var r = await sb.rpc('cancel_ticket', { p_ref: el.dataset.ref, p_email: el.dataset.email }); if (r.error) return toast(r.error.message); toast('Booking cancelled'); forms.lookup($('[data-form=lookup]')); };
+
+
+/* ================================================================ ADMIN: overview */
+PANES.overview = function () {
+  var tz = atz(), cur = acur(), now = Date.now(), today = todayIn(tz), all = A.bookings || [];
+  var live = all.filter(function (b) { return b.status !== 'cancelled'; });
+  var active = function (b) { return ['pending', 'confirmed', 'in_service'].indexOf(b.status) >= 0; };
+  var todayN = live.filter(function (b) { return dateIn(b.start_at, tz) === today; }).length;
+  var upcoming = all.filter(function (b) { return active(b) && +new Date(b.start_at) > now; }).sort(function (a, b) { return new Date(a.start_at) - new Date(b.start_at); });
+  var revenue = all.reduce(function (a, b) { return a + Number(b.amount_paid || 0); }, 0);
+  var waiting = (A.waiting || []).length, rv = A.reviews || [], rvAvg = rv.length ? rv.reduce(function (a, b) { return a + b.rating; }, 0) / rv.length : 0;
+  var days = Array.from({ length: 14 }, function (_, i) { return addDays(today, i - 13); }), per = {};
+  live.forEach(function (b) { var d = dateIn(b.start_at, tz); per[d] = (per[d] || 0) + 1; });
+  var mx = Math.max.apply(null, [1].concat(days.map(function (d) { return per[d] || 0; })));
+  var total14 = days.reduce(function (a, d) { return a + (per[d] || 0); }, 0);
+  var kpis = [['bookings', 'Bookings today', todayN, 'var(--chart-1)'], ['queue', 'Waiting in queue', waiting, 'var(--chart-3)'], ['payments', 'Paid so far', money(revenue, cur), 'var(--chart-6)'], ['events', 'Average rating', rv.length ? rvAvg.toFixed(1) + ' / 5' : '–', 'var(--chart-4)']];
+  var hour = new Date().getHours(), hi = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  $('#pane').innerHTML = '<div class="ovhead"><h2>' + hi + '</h2><p class="muted">' + (todayN ? 'You have <b>' + todayN + '</b> booking' + (todayN === 1 ? '' : 's') + ' today.' : 'No bookings today yet.') + '</p></div>' +
+    '<div class="kpis">' + kpis.map(function (k) { return '<div class="kpi" style="--k:' + k[3] + '"><span class="kico">' + ic(k[0], 20) + '</span><span class="klab">' + k[1] + '</span><b>' + k[2] + '</b></div>'; }).join('') + '</div>' +
+    '<div class="cols"><div class="card"><div class="row between"><h3>Bookings, last 14 days</h3><span class="muted small">' + total14 + ' total</span></div>' +
+    '<div class="bars tall" role="img" aria-label="Bookings per day for the last 14 days">' + days.map(function (d) { var n = per[d] || 0; return '<i class="' + (d === today ? 'now' : '') + '" style="height:' + Math.max(4, Math.round(n / mx * 100)) + '%" title="' + esc(d) + ': ' + n + '"></i>'; }).join('') + '</div></div>' +
+    '<div class="card"><div class="row between"><h3>Coming up</h3><button class="linkbtn small" data-act="tab" data-k="bookings">See all</button></div>' +
+    (upcoming.slice(0, 5).map(function (b) { return '<div class="nextrow"><span class="when"><b>' + esc(fmtTime(b.start_at, tz)) + '</b><small>' + esc(fmt(b.start_at, tz, { weekday: 'short', day: 'numeric', month: 'short' })) + '</small></span><span class="who"><b>' + esc(b.customer_name) + '</b><small class="muted">' + esc((b.services && b.services.name) || '') + '</small></span>' + badge(b.status) + '</div>'; }).join('') || '<div class="empty">Nothing booked yet. Share your page link to get your first booking.</div>') + '</div></div>' +
+    '<div class="row" style="margin-top:14px"><a class="btn primary" href="' + esc(pubLink()) + '" target="_blank" rel="noopener">View public page ' + ic('arrow', 16) + '</a><button class="btn" data-act="tab" data-k="reports">Full reports</button></div>';
+};

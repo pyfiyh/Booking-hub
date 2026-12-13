@@ -55,7 +55,11 @@ Each institution gets features based on its type, and admins can switch them und
 - Every institution can add a cover image, about text, opening hours, WhatsApp and social links, a gallery and its own button wording.
 Payments for rooms, events and packages are taken at the venue (staff mark them paid). Online Paystack payment still works for appointments.
 
-## 5d. Appearance (Premium Light / Premium Dark)
+## 5d. Look and feel
+
+Update 5 adds a bolder look: deep-green and sun-gold palette, Bricolage Grotesque headlines with Figtree body text (Google Fonts), a built-in SVG icon set (`ICONS` and `ic()` in `js/core.js`), a new home page with type tiles, coloured organisation cards, a richer dashboard header and an Overview tab. Colours still come from tokens, so Light and Dark both follow.
+
+### Appearance (Premium Light / Premium Dark)
 
 Two separately designed themes, chosen from the sun/moon button in the top bar: **Light**, **Dark** or **System** (follows your device and switches live). The choice is saved in the browser (`bh_theme`) and applied before first paint, so there is no flash.
 

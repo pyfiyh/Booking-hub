@@ -5,7 +5,7 @@ var H = null;   // home state
 
 /* ---------------------------------------------------------------- HOME */
 async function renderHome() {
-  $('#app').innerHTML = '<section class="hero"><h1>Book appointments and<br>reservations in seconds.</h1><p>Hospitals, clinics, universities, restaurants, salons and offices. Pick a place, choose a time, get a digital ticket.</p></section><div class="empty">Loading…</div>';
+  H = { orgs: [], rate: {}, q: '', type: 'all' }; $('#app').innerHTML = heroHtml() + '<div class="empty">Loading…</div>';
   var r = await Promise.all([
     sb.from('organizations').select('id,slug,name,type,tagline,accent,verified,logo_url,address').order('name'),
     sb.from('reviews').select('org_id,rating').limit(3000)
@@ -15,17 +15,26 @@ async function renderHome() {
   H = { orgs: r[0].data || [], rate: rate, q: '', type: 'all' };
   drawHome();
 }
+function heroHtml() {
+  return '<section class="hero2"><div class="hero2-copy"><h1>Skip the queue.<br>Book in seconds.</h1>' +
+    '<p>Clinics, hotels, restaurants, salons and campus offices. Pick a place, pick a time, and get a QR ticket on your phone.</p>' +
+    '<label class="herosearch">' + ic('search', 20) + '<input id="homeQ" data-input="homeSearch" type="search" placeholder="Search by name or place" value="' + esc(H.q) + '" aria-label="Search places"></label></div>' +
+    '<div class="hero2-art" aria-hidden="true"><div class="mock"><div class="mock-top"><span>Now serving</span><b>A-014</b></div><div class="mock-mid"><span class="mock-no">#3</span><div><b>You are next</b><small>About 12 minutes</small></div></div>' +
+    '<div class="mock-cut"></div><div class="mock-bot"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="mock2">' + ic('bookings', 18) + '<span>Booked for 4:30 pm</span></div></div></section>';
+}
 function drawHome() {
   var types = ['all'].concat(Array.from(new Set(H.orgs.map(function (o) { return o.type; }))));
   var list = H.orgs.filter(function (o) { return (H.type === 'all' || o.type === H.type) && (!H.q || (o.name + ' ' + (o.tagline || '') + ' ' + (o.address || '')).toLowerCase().indexOf(H.q) >= 0); });
-  $('#app').innerHTML = '<section class="hero"><h1>Book appointments and<br>reservations in seconds.</h1><p>Hospitals, clinics, universities, restaurants, salons and offices. Pick a place, choose a time, get a digital ticket.</p></section>' +
-    '<div class="row" style="margin-bottom:14px"><input id="homeQ" data-input="homeSearch" type="search" placeholder="Search by name or place…" value="' + esc(H.q) + '" aria-label="Search" style="max-width:380px">' +
-    '<div class="chips">' + types.map(function (t) { return '<button class="chip ' + (H.type === t ? 'on' : '') + '" data-act="homeType" data-t="' + esc(t) + '">' + (t === 'all' ? 'All' : esc(t)) + '</button>'; }).join('') + '</div></div>' +
-    '<div class="grid g2">' + (list.map(function (o) {
-      var a = H.rate[o.id];
-      return '<a class="card opt" href="?org=' + esc(o.slug) + '"><div class="row nowrap">' + orgLogo(o, 'avatar') + '<div style="min-width:0"><h3>' + esc(o.name) + (o.verified ? ' <span class="verified" title="Verified organisation">✓</span>' : '') + '</h3><div class="muted small">' + esc(o.tagline || o.type) + '</div>' +
-        (a ? '<div class="small">' + starsHtml(a.s / a.n) + ' <span class="muted">(' + a.n + ')</span></div>' : '') + '</div></div></a>';
-    }).join('') || '<div class="card empty" style="grid-column:1/-1">No organisations found. <a href="#/admin">Organisations: create yours →</a></div>') + '</div>';
+  $('#app').innerHTML = heroHtml() +
+    '<div class="tiles" role="group" aria-label="Filter by type">' + types.map(function (t) {
+      var st = t === 'all' ? { ic: 'all', c: '#5b6b82' } : typeStyle(t), n = t === 'all' ? H.orgs.length : H.orgs.filter(function (o) { return o.type === t; }).length;
+      return '<button class="chip tile ' + (H.type === t ? 'on' : '') + '" style="--t:' + st.c + '" data-act="homeType" data-t="' + esc(t) + '" aria-pressed="' + (H.type === t) + '"><span class="tico">' + ic(st.ic, 22) + '</span><span class="tname">' + (t === 'all' ? 'All places' : esc(t)) + '</span><span class="tn">' + n + '</span></button>';
+    }).join('') + '</div>' +
+    '<div class="grid g2 orgs">' + (list.map(function (o) {
+      var a = H.rate[o.id], st = typeStyle(o.type);
+      return '<a class="card opt orgcard" style="--t:' + st.c + '" href="?org=' + esc(o.slug) + '"><div class="oband"><span class="obico">' + ic(st.ic, 22) + '</span><span class="obtype">' + esc(o.type) + '</span></div><div class="obody"><div class="row nowrap">' + orgLogo(o, 'avatar') + '<div style="min-width:0"><h3>' + esc(o.name) + (o.verified ? ' <span class="verified" title="Verified organisation">✓</span>' : '') + '</h3><div class="muted small">' + esc(o.tagline || o.type) + '</div>' +
+        (a ? '<div class="small">' + starsHtml(a.s / a.n) + ' <span class="muted">(' + a.n + ')</span></div>' : '') + '</div></div></div></a>';
+    }).join('') || '<div class="card empty" style="grid-column:1/-1">No organisations found. <a href="#/admin">Create your organisation</a></div>') + '</div>';
   var q = $('#homeQ'); if (q && H.focus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 inputs.homeSearch = function (el) { H.q = el.value.trim().toLowerCase(); H.focus = true; drawHome(); };
@@ -68,13 +77,13 @@ function stepBar() {
 }
 function orgHeader() {
   var o = S.org, a = avgRating();
-  return coverHtml() + '<section class="hero"><div class="orghead">' + orgLogo(o, 'logo') + '<div style="min-width:0"><div class="row"><span class="pill">' + esc(o.type) + '</span>' +
+  return coverHtml() + '<section class="hero orghero" style="--t:' + typeStyle(o.type).c + '"><div class="orghead">' + orgLogo(o, 'logo') + '<div style="min-width:0"><div class="row"><span class="pill">' + esc(o.type) + '</span>' +
     (o.verified ? '<span class="badge b-verified" title="Identity checked by the platform">✓ Verified</span>' : '') + '</div>' +
     '<h1 style="margin-top:8px">' + esc(o.name) + '</h1>' +
     (S.reviews.length ? '<div class="small" style="margin-top:4px">' + starsHtml(a) + ' <b>' + a.toFixed(1) + '</b> <span class="muted">(' + S.reviews.length + ' reviews)</span></div>' : '') + '</div></div>' +
     (o.tagline ? '<p>' + esc(o.tagline) + '</p>' : '') +
-    '<div class="row small muted" style="margin-top:10px">' + (o.address ? '<span>📍 ' + esc(o.address) + '</span>' : '') + (o.phone ? '<a href="tel:' + esc(o.phone) + '">📞 ' + esc(o.phone) + '</a>' : '') +
-    '<button class="linkbtn" data-act="fav">' + (S.fav ? '♥ Saved' : '♡ Save') + '</button></div>' +
+    '<div class="row small muted" style="margin-top:10px">' + (o.address ? '<span class="meta">' + ic('pin', 16) + ' ' + esc(o.address) + '</span>' : '') + (o.phone ? '<a class="meta" href="tel:' + esc(o.phone) + '">' + ic('phone', 16) + ' ' + esc(o.phone) + '</a>' : '') +
+    '<button class="linkbtn" data-act="fav">' + ic('heart', 16) + (S.fav ? ' Saved' : ' Save') + '</button></div>' +
     (o.about ? '<p class="small muted" style="margin-top:10px;max-width:640px">' + esc(o.about) + '</p>' : '') + orgExtras() + modeBar() + '</section>';
 }
 function payNote(s) {
